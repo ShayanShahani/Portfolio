@@ -7,6 +7,12 @@ import Desktop from "@/components/desktop";
 import SleepScreen from "@/components/sleep-screen";
 import ShutdownScreen from "@/components/shutdown-screen";
 import MobilePortfolio from "@/components/mobile-portfolio";
+import {
+  DEFAULT_WALLPAPER_ID,
+  getWallpaper,
+  readStoredWallpaper,
+  writeStoredWallpaper,
+} from "@/lib/wallpapers";
 
 type SystemState =
   | "booting"
@@ -42,6 +48,7 @@ export default function Home() {
   const [systemState, setSystemState] = useState<SystemState>("booting");
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [screenBrightness, setScreenBrightness] = useState(90);
+  const [wallpaperId, setWallpaperId] = useState(DEFAULT_WALLPAPER_ID);
 
   const isDesktopViewport = useMediaQuery("(min-width: 1024px)");
 
@@ -75,6 +82,8 @@ export default function Home() {
     if (savedBrightness !== null) {
       setScreenBrightness(Number.parseInt(savedBrightness, 10));
     }
+
+    setWallpaperId(readStoredWallpaper());
   }, []);
 
   const handleLogin = () => {
@@ -117,6 +126,13 @@ export default function Home() {
     localStorage.setItem("screenBrightness", value.toString());
   };
 
+  const updateWallpaper = (id: string) => {
+    const nextId = getWallpaper(id).id;
+
+    setWallpaperId(nextId);
+    writeStoredWallpaper(nextId);
+  };
+
   const renderDesktopSystem = () => {
     switch (systemState) {
       case "booting":
@@ -129,6 +145,7 @@ export default function Home() {
             onLogin={handleLogin}
             isDarkMode={isDarkMode}
             onToggleDarkMode={toggleDarkMode}
+            wallpaperId={wallpaperId}
           />
         );
 
@@ -143,6 +160,8 @@ export default function Home() {
             onToggleDarkMode={toggleDarkMode}
             initialBrightness={screenBrightness}
             onBrightnessChange={updateBrightness}
+            wallpaperId={wallpaperId}
+            onWallpaperChange={updateWallpaper}
           />
         );
 
@@ -176,7 +195,7 @@ export default function Home() {
 
       <div
         className="absolute inset-0 bg-black pointer-events-none z-50 transition-opacity duration-300"
-        style={{ opacity: Math.max(0.1, 0.9 - screenBrightness / 100) }}
+        style={{ opacity: Math.max(0, Math.min(0.9, (100 - screenBrightness) / 100)) }}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Wifi,
   Bluetooth,
@@ -10,6 +10,12 @@ import {
   VolumeX,
   Maximize,
 } from "lucide-react";
+import {
+  DEFAULT_VOLUME,
+  readStoredVolume,
+  subscribeToVolume,
+  writeStoredVolume,
+} from "@/lib/volume";
 
 interface ControlCenterProps {
   onClose: () => void;
@@ -27,10 +33,27 @@ export default function ControlCenter({
 }: ControlCenterProps) {
   const [wifiEnabled, setWifiEnabled] = useState(true);
   const [bluetoothEnabled, setBluetoothEnabled] = useState(true);
-  const [volume, setVolume] = useState(75);
+  const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const lastAudibleVolumeRef = useRef(DEFAULT_VOLUME);
 
   useEffect(() => {
+    const storedVolume = readStoredVolume();
+
+    setVolume(storedVolume);
+
+    if (storedVolume > 0) {
+      lastAudibleVolumeRef.current = storedVolume;
+    }
+
+    const unsubscribeVolume = subscribeToVolume((nextVolume) => {
+      setVolume(nextVolume);
+
+      if (nextVolume > 0) {
+        lastAudibleVolumeRef.current = nextVolume;
+      }
+    });
+
     const savedWifi = localStorage.getItem("wifiEnabled");
 
     if (savedWifi !== null) {
@@ -55,10 +78,29 @@ export default function ControlCenter({
     window.addEventListener("portfolio:wifi-change", handleWifiChange);
 
     return () => {
+      unsubscribeVolume();
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
       window.removeEventListener("portfolio:wifi-change", handleWifiChange);
     };
   }, []);
+
+  const updateVolume = (nextVolume: number) => {
+    if (nextVolume > 0) {
+      lastAudibleVolumeRef.current = nextVolume;
+    }
+
+    setVolume(nextVolume);
+    writeStoredVolume(nextVolume);
+  };
+
+  const toggleMute = () => {
+    if (volume === 0) {
+      writeStoredVolume(lastAudibleVolumeRef.current || DEFAULT_VOLUME);
+      return;
+    }
+
+    writeStoredVolume(0);
+  };
 
   const updateWifi = (enabled: boolean) => {
     setWifiEnabled(enabled);
@@ -184,11 +226,21 @@ export default function ControlCenter({
           </div>
 
           <div className="flex items-center">
-            {volume === 0 ? (
-              <VolumeX className={`w-5 h-5 mr-2 ${inactiveIconClass}`} />
-            ) : (
-              <Volume2 className="w-5 h-5 mr-2" />
-            )}
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={volume === 0 ? "Unmute" : "Mute"}
+              title={volume === 0 ? "Unmute" : "Mute"}
+              className={`mr-2 rounded-full p-1 transition ${
+                isDarkMode ? "hover:bg-white/10" : "hover:bg-black/10"
+              }`}
+            >
+              {volume === 0 ? (
+                <VolumeX className={`w-5 h-5 ${inactiveIconClass}`} />
+              ) : (
+                <Volume2 className="w-5 h-5" />
+              )}
+            </button>
 
             <input
               type="range"
@@ -196,7 +248,7 @@ export default function ControlCenter({
               max="100"
               value={volume}
               onChange={(event) =>
-                setVolume(Number.parseInt(event.target.value, 10))
+                updateVolume(Number.parseInt(event.target.value, 10))
               }
               className={`flex-1 h-1 rounded-full appearance-none cursor-pointer accent-blue-500 ${sliderBgClass}`}
             />

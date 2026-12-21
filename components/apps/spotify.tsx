@@ -13,6 +13,12 @@ import {
   Shuffle,
   Repeat,
 } from "lucide-react";
+import {
+  DEFAULT_VOLUME,
+  readStoredVolume,
+  subscribeToVolume,
+  writeStoredVolume,
+} from "@/lib/volume";
 
 interface SpotifyProps {
   isDarkMode?: boolean;
@@ -22,21 +28,21 @@ const playlist = [
   {
     title: "Honey bee",
     artist: "Madrugada",
-    cover: "/HoneyBee.png",
+    cover: "/HoneyBee.webp",
     file: "/HoneyBee-Madrugada.mp3",
     duration: "5:32",
   },
   {
     title: "Space to bakersfield",
     artist: "Black Mountain",
-    cover: "/SpaceToBakersfield.png",
+    cover: "/SpaceToBakersfield.webp",
     file: "/BlackMountain-SpaceToBakersfield.mp3",
     duration: "9:04",
   },
   {
     title: "Jayne",
     artist: "Kwoon",
-    cover: "/Jayne.png",
+    cover: "/Jayne.webp",
     file: "/Kwoon-Jayne.mp3",
     duration: "4:12",
   },
@@ -47,8 +53,7 @@ export default function Spotify({ isDarkMode = true }: SpotifyProps) {
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(0.7);
-  const [isMuted, setIsMuted] = useState(false);
+  const [volumePercent, setVolumePercent] = useState(DEFAULT_VOLUME);
   const [isAudioReady, setIsAudioReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isShuffle, setIsShuffle] = useState(false);
@@ -60,6 +65,7 @@ export default function Spotify({ isDarkMode = true }: SpotifyProps) {
   const currentTrackIndexRef = useRef(currentTrackIndex);
   const isShuffleRef = useRef(isShuffle);
   const isPlayingRef = useRef(isPlaying);
+  const lastAudibleVolumeRef = useRef(DEFAULT_VOLUME);
 
   const currentTrack = playlist[currentTrackIndex];
 
@@ -255,11 +261,23 @@ export default function Spotify({ isDarkMode = true }: SpotifyProps) {
   }, [isPlaying, isAudioReady]);
 
   useEffect(() => {
+    setVolumePercent(readStoredVolume());
+
+    return subscribeToVolume(setVolumePercent);
+  }, []);
+
+  useEffect(() => {
+    if (volumePercent > 0) {
+      lastAudibleVolumeRef.current = volumePercent;
+    }
+  }, [volumePercent]);
+
+  useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
 
-    audio.volume = isMuted ? 0 : volume;
-  }, [volume, isMuted]);
+    audio.volume = volumePercent / 100;
+  }, [volumePercent]);
 
   const togglePlay = () => {
     if (!isAudioReady) return;
@@ -290,14 +308,18 @@ export default function Spotify({ isDarkMode = true }: SpotifyProps) {
   };
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newVolume = Number.parseFloat(e.target.value);
+    const newVolume = Math.round(Number.parseFloat(e.target.value) * 100);
 
-    setVolume(newVolume);
-    setIsMuted(newVolume === 0);
+    writeStoredVolume(newVolume);
   };
 
   const toggleMute = () => {
-    setIsMuted((prev) => !prev);
+    if (volumePercent === 0) {
+      writeStoredVolume(lastAudibleVolumeRef.current || DEFAULT_VOLUME);
+      return;
+    }
+
+    writeStoredVolume(0);
   };
 
   const formatTime = (time: number) => {
@@ -517,11 +539,11 @@ export default function Spotify({ isDarkMode = true }: SpotifyProps) {
         <div className="flex items-center w-full max-w-xs gap-2">
           <button
             type="button"
-            aria-label={isMuted ? "Unmute" : "Mute"}
+            aria-label={volumePercent === 0 ? "Unmute" : "Mute"}
             className={`p-2 rounded-full ${hoverBg} mr-2`}
             onClick={toggleMute}
           >
-            {isMuted ? (
+            {volumePercent === 0 ? (
               <VolumeX className="w-4 h-4" />
             ) : (
               <Volume2 className="w-4 h-4" />
@@ -534,18 +556,16 @@ export default function Spotify({ isDarkMode = true }: SpotifyProps) {
             min="0"
             max="1"
             step="0.01"
-            value={isMuted ? 0 : volume}
+            value={volumePercent / 100}
             onChange={handleVolumeChange}
             className="w-full h-1 bg-gray-700 rounded-full appearance-none cursor-pointer"
             style={{
-              background: `linear-gradient(to right, #1DB954 0%, #1DB954 ${
-                (isMuted ? 0 : volume) * 100
-              }%, #4D4D4D ${(isMuted ? 0 : volume) * 100}%, #4D4D4D 100%)`,
+              background: `linear-gradient(to right, #1DB954 0%, #1DB954 ${volumePercent}%, #4D4D4D ${volumePercent}%, #4D4D4D 100%)`,
             }}
           />
 
           <span className="text-xs text-gray-400 w-10 text-right">
-            {Math.round((isMuted ? 0 : volume) * 100)}%
+            {volumePercent}%
           </span>
         </div>
       </div>
@@ -607,7 +627,7 @@ export default function Spotify({ isDarkMode = true }: SpotifyProps) {
         </div>
       </div>
 
-      <audio ref={audioRef} src={currentTrack.file} preload="auto" />
+      <audio ref={audioRef} src={currentTrack.file} preload="metadata" />
     </div>
   );
 }

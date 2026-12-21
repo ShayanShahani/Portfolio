@@ -11,12 +11,12 @@ export default function Photos({ isDarkMode = true }: PhotosProps) {
   const photos = [
     {
       id: 1,
-      src: "/photo-1.jpg",
+      src: "/photo-1.webp",
       title: "From Imagination to MVP",
     },
     {
       id: 2,
-      src: "/photo-2.jpg",
+      src: "/photo-2.webp",
       title: "Inspired at Thrive",
     },
   ];

@@ -2,7 +2,8 @@
 
 import type React from "react";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Github,
   Linkedin,
@@ -14,6 +15,7 @@ import {
   X,
   Youtube,
 } from "lucide-react";
+import { projects } from "@/lib/projects";
 
 interface MobilePortfolioProps {
   isDarkMode: boolean;
@@ -28,8 +30,32 @@ export default function MobilePortfolio({
 }: MobilePortfolioProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState<MobilePage>("home");
+  const pageRef = useRef<HTMLElement>(null);
+  const revealCleanupRef = useRef<(() => void) | null>(null);
 
   const isHomePage = currentPage === "home";
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isMenuOpen]);
+
+  useEffect(() => {
+    return () => {
+      revealCleanupRef.current?.();
+    };
+  }, []);
 
   const pageClass = isDarkMode
     ? "bg-[#050505] text-white"
@@ -52,8 +78,8 @@ export default function MobilePortfolio({
 
   const logoSrc = isDarkMode ? "/favicon-dark.svg" : "/favicon-light.svg";
   const profileSrc = isDarkMode
-    ? "/ProfilePictureDark.png"
-    : "/ProfilePictureLight.png";
+    ? "/ProfilePictureDark.webp"
+    : "/ProfilePictureLight.webp";
 
   const openLink = (url: string) => {
     window.open(url, "_blank", "noopener,noreferrer");
@@ -62,6 +88,80 @@ export default function MobilePortfolio({
   const goToPage = (page: MobilePage) => {
     setCurrentPage(page);
     setIsMenuOpen(false);
+    window.scrollTo(0, 0);
+  };
+
+  const handleThemeToggle = () => {
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const page = pageRef.current;
+
+    revealCleanupRef.current?.();
+    revealCleanupRef.current = null;
+
+    if (!page || prefersReducedMotion) {
+      onToggleDarkMode();
+      return;
+    }
+
+    const rect = page.getBoundingClientRect();
+
+    // Freeze a copy of the page as a fixed layer in the viewport.
+    const createLayer = (zIndex: number, background: string) => {
+      const layer = document.createElement("div");
+      layer.className = "theme-reveal-layer";
+      layer.setAttribute("aria-hidden", "true");
+      layer.style.top = `${rect.top}px`;
+      layer.style.left = `${rect.left}px`;
+      layer.style.width = `${rect.width}px`;
+      layer.style.height = `${rect.height}px`;
+      layer.style.zIndex = `${zIndex}`;
+      layer.style.background = background;
+
+      const snapshot = page.cloneNode(true) as HTMLElement;
+      snapshot.style.position = "absolute";
+      snapshot.style.top = "0";
+      snapshot.style.left = "0";
+      snapshot.style.width = `${rect.width}px`;
+      snapshot.style.height = `${rect.height}px`;
+      snapshot.style.minHeight = `${rect.height}px`;
+      snapshot.style.pointerEvents = "none";
+      layer.appendChild(snapshot);
+      document.body.appendChild(layer);
+
+      return layer;
+    };
+
+    const oldBackground = isDarkMode ? "#050505" : "#f5efe6";
+    const newBackground = isDarkMode ? "#f5efe6" : "#050505";
+
+    // Old theme stays visible on the base layer.
+    const baseLayer = createLayer(2147483645, oldBackground);
+
+    // Switch the live page to the new theme.
+    flushSync(() => {
+      onToggleDarkMode();
+    });
+
+    // New theme grows from the top right corner over the old layer.
+    const revealLayer = createLayer(2147483646, newBackground);
+    revealLayer.classList.add("theme-reveal-circle");
+
+    let timeoutId = 0;
+
+    const cleanup = () => {
+      window.clearTimeout(timeoutId);
+      baseLayer.remove();
+      revealLayer.remove();
+      if (revealCleanupRef.current === cleanup) {
+        revealCleanupRef.current = null;
+      }
+    };
+
+    revealLayer.addEventListener("animationend", cleanup, { once: true });
+    timeoutId = window.setTimeout(cleanup, 1200);
+    revealCleanupRef.current = cleanup;
   };
 
   const sendEmail = () => {
@@ -70,6 +170,7 @@ export default function MobilePortfolio({
 
   return (
     <main
+      ref={pageRef}
       className={`mobile-portfolio-font flex min-h-svh flex-col overflow-x-hidden ${pageClass}`}
     >
       <style>
@@ -106,7 +207,17 @@ export default function MobilePortfolio({
         `}
       </style>
 
-      <header className={`shrink-0 ${headerClass}`}>
+      {isMenuOpen && (
+        <button
+          type="button"
+          aria-label="Close menu"
+          tabIndex={-1}
+          onClick={() => setIsMenuOpen(false)}
+          className="fixed inset-0 z-30 cursor-default"
+        />
+      )}
+
+      <header className={`relative z-40 shrink-0 ${headerClass}`}>
         <div className="mx-auto max-w-3xl px-5 py-2.5">
           <nav className="flex items-center justify-between">
             <button
@@ -125,7 +236,7 @@ export default function MobilePortfolio({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={onToggleDarkMode}
+                onClick={handleThemeToggle}
                 className="flex h-10 w-10 items-center justify-center rounded-md transition hover:bg-white/10"
                 aria-label="Toggle theme"
               >
@@ -190,9 +301,8 @@ export default function MobilePortfolio({
                   src={profileSrc}
                   alt="Shayan Shahani"
                   className="h-full w-full object-cover"
-                  onError={(event) => {
-                    event.currentTarget.src = "/ProfilePicture.png";
-                  }}
+                  decoding="async"
+
                 />
               </div>
 
@@ -310,6 +420,12 @@ function MobileInnerPage({
   isDarkMode: boolean;
   mutedText: string;
 }) {
+  if (page === "projects") {
+    return (
+      <ProjectsMobilePage isDarkMode={isDarkMode} mutedText={mutedText} />
+    );
+  }
+
   if (page === "about") {
     return <AboutMobilePage isDarkMode={isDarkMode} mutedText={mutedText} />;
   }
@@ -357,6 +473,81 @@ function MobileInnerPage({
   );
 }
 
+function ProjectsMobilePage({
+  isDarkMode,
+  mutedText,
+}: {
+  isDarkMode: boolean;
+  mutedText: string;
+}) {
+  const cardClass = isDarkMode
+    ? "border-white/10 bg-white/[0.04]"
+    : "border-black/10 bg-white/80";
+
+  const chipClass = isDarkMode
+    ? "bg-white/10 text-zinc-200"
+    : "bg-black/5 text-zinc-700";
+
+  return (
+    <div className="mx-auto max-w-xl px-5 py-10">
+      <h2
+        className={`text-center text-3xl font-bold uppercase ${
+          isDarkMode ? "text-zinc-400" : "text-zinc-600"
+        }`}
+      >
+        Projects
+      </h2>
+
+      <p className={`mx-auto mt-4 max-w-md text-center text-base leading-8 ${mutedText}`}>
+        A collection of products, experiments, workflow tools, and interfaces
+        I have built or improved.
+      </p>
+
+      <div className="mt-8 space-y-5">
+        {projects.map((project) => (
+          <article
+            key={project.id}
+            className={`rounded-2xl border p-5 shadow-xl ${cardClass}`}
+          >
+            <span className="inline-flex rounded-full bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-500">
+              {project.tag}
+            </span>
+
+            <h3 className="mt-3 text-xl font-semibold tracking-tight">
+              {project.title}
+            </h3>
+
+            <p className={`mt-2 text-sm leading-7 ${mutedText}`}>
+              {project.description}
+            </p>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {project.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${chipClass}`}
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+
+            <a
+              href={project.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-600"
+            >
+              <Github className="h-4 w-4" />
+              View on GitHub
+            </a>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AboutMobilePage({
   isDarkMode,
   mutedText,
@@ -364,7 +555,7 @@ function AboutMobilePage({
   isDarkMode: boolean;
   mutedText: string;
 }) {
-  const profileSrc = "/AboutPicture.png";
+  const profileSrc = "/AboutPicture.webp";
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-10">
@@ -388,9 +579,7 @@ function AboutMobilePage({
             src={profileSrc}
             alt="Shayan Shahani"
             className="mx-auto h-auto max-w-full rounded-3xl"
-            onError={(event) => {
-              event.currentTarget.src = "/ProfilePicture.png";
-            }}
+
           />
         </div>
 

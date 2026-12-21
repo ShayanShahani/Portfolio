@@ -14,7 +14,6 @@ import {
   RotateCcw,
   Search,
   Settings,
-  ShoppingBag,
   X,
   Wifi,
   WifiOff,
@@ -31,6 +30,8 @@ interface MenubarProps {
   onSpotlightClick: () => void;
   onControlCenterClick: () => void;
   onOpenSettingsApp: () => void;
+  onCloseActiveWindow: () => void;
+  onMinimizeActiveWindow: () => void;
   isDarkMode: boolean;
   activeWindow: { id: string; title: string } | null;
 }
@@ -61,6 +62,8 @@ export default function Menubar({
   onSpotlightClick,
   onControlCenterClick,
   onOpenSettingsApp,
+  onCloseActiveWindow,
+  onMinimizeActiveWindow,
   isDarkMode,
   activeWindow,
 }: MenubarProps) {
@@ -244,13 +247,6 @@ export default function Menubar({
                 hoverClass={hoverClass}
               />
 
-              <MenuButton
-                icon={<ShoppingBag className="h-4 w-4" />}
-                label="App Store"
-                onClick={() => setActiveMenu(null)}
-                hoverClass={hoverClass}
-              />
-
               <div className={`my-1 border-t ${separatorClass}`} />
 
               <MenuButton
@@ -298,15 +294,49 @@ export default function Menubar({
           )}
 
           {activeWindow && (
-            <button
-              type="button"
-              className={`mr-4 font-medium px-2 py-0.5 rounded ${hoverClass} ${
-                activeMenu === "app" ? "bg-white/10" : ""
-              }`}
-              onClick={() => toggleMenu("app")}
-            >
-              {activeWindow.title}
-            </button>
+            <div className="relative mr-4">
+              <button
+                type="button"
+                className={`font-medium px-2 py-0.5 rounded ${hoverClass} ${
+                  activeMenu === "app"
+                    ? isDarkMode
+                      ? "bg-white/10"
+                      : "bg-black/5"
+                    : ""
+                }`}
+                onClick={() => toggleMenu("app")}
+              >
+                {activeWindow.title}
+              </button>
+
+              {activeMenu === "app" && (
+                <div
+                  className={`absolute top-7 left-0 w-56 rounded-2xl border ${dropdownBgClass} shadow-2xl backdrop-blur-2xl p-2`}
+                >
+                  <MenuButton
+                    icon={<Minus className="h-4 w-4" />}
+                    label="Minimize Window"
+                    onClick={() => {
+                      setActiveMenu(null);
+                      onMinimizeActiveWindow();
+                    }}
+                    hoverClass={hoverClass}
+                  />
+
+                  <div className={`my-1 border-t ${separatorClass}`} />
+
+                  <MenuButton
+                    icon={<X className="h-4 w-4" />}
+                    label="Close Window"
+                    onClick={() => {
+                      setActiveMenu(null);
+                      onCloseActiveWindow();
+                    }}
+                    hoverClass={hoverClass}
+                  />
+                </div>
+              )}
+            </div>
           )}
         </div>
 
@@ -360,7 +390,9 @@ export default function Menubar({
 
                 <div className={`my-4 border-t ${separatorClass}`} />
 
-                <p className="text-sm">No Apps Using Significant Energy</p>
+                <p className="text-sm">
+                  No Apps Using Significant Energy
+                </p>
 
                 <div className={`my-4 border-t ${separatorClass}`} />
 

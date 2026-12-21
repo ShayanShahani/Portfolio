@@ -15,6 +15,7 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
+import { projects } from "@/lib/projects";
 
 interface SafariProps {
   isDarkMode?: boolean;
@@ -76,7 +77,7 @@ const favoriteLinks: SafariLink[] = socialLinks.filter((link) =>
 const frequentlyVisited: SafariLink[] = [
   {
     title: "Email",
-    url: "mailto:my@domainmmail.com",
+    url: "mailto:shayangeek@gmail.com",
     icon: "/mail.png",
     description: "Send me a direct message",
   },
@@ -97,28 +98,6 @@ const frequentlyVisited: SafariLink[] = [
     url: "https://leetcode.com",
     icon: "/leetcode.png",
     description: "Algorithm practice and problem solving",
-  },
-];
-
-const projectCards = [
-  {
-    title: "macOS Portfolio",
-    description:
-      "An interactive desktop-style portfolio with draggable windows, synced settings, Control Center, many apps, and macOS-inspired UI details.",
-    tag: "Portfolio",
-    url: "https://github.com/ShayanShahani/Portfolio",
-  },
-  {
-    title: "Second Project",
-    description: "Description of second project.",
-    tag: "Project2",
-    url: "https://github.com/ShayanShahani",
-  },
-  {
-    title: "Third Project",
-    description: "Description of third project.",
-    tag: "Project3",
-    url: "https://github.com/ShayanShahani",
   },
 ];
 
@@ -719,10 +698,10 @@ function ProjectsPage({
         A few highlights of my github universe.
       </p>
 
-      <div className="grid gap-5 md:grid-cols-3">
-        {projectCards.map((project) => (
+      <div className="grid gap-5 md:grid-cols-2">
+        {projects.map((project) => (
           <button
-            key={project.title}
+            key={project.id}
             type="button"
             onClick={() => openProject(project.url)}
             className={`rounded-3xl border p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg ${cardBg}`}
@@ -736,6 +715,17 @@ function ProjectsPage({
             <p className={`mt-2 text-sm leading-6 ${mutedText}`}>
               {project.description}
             </p>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {project.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full bg-blue-500/10 px-2.5 py-1 text-[11px] font-medium text-blue-500"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
 
             <div className={`mt-5 border-t ${borderClass} pt-4`}>
               <div className="flex items-center gap-2 text-sm text-blue-500">

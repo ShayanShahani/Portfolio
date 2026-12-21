@@ -18,12 +18,15 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
+import { DEFAULT_WALLPAPER_ID, WALLPAPERS } from "@/lib/wallpapers";
 
 interface SettingsProps {
   isDarkMode?: boolean;
   onToggleDarkMode?: () => void;
   brightness?: number;
   onBrightnessChange?: (value: number) => void;
+  wallpaperId?: string;
+  onWallpaperChange?: (wallpaperId: string) => void;
 }
 
 type SectionId =
@@ -47,6 +50,8 @@ export default function Settings({
   onToggleDarkMode,
   brightness = 100,
   onBrightnessChange,
+  wallpaperId = DEFAULT_WALLPAPER_ID,
+  onWallpaperChange,
 }: SettingsProps) {
   const [activeSection, setActiveSection] = useState<SectionId>("general");
   const [wifiEnabled, setWifiEnabled] = useState(true);
@@ -64,7 +69,7 @@ export default function Settings({
       {
         id: "appearance",
         name: "Appearance",
-        subtitle: "Theme and display",
+        subtitle: "Theme, wallpaper and display",
         icon: <Monitor className="h-5 w-5" />,
       },
       {
@@ -352,6 +357,72 @@ export default function Settings({
                     onClick={() => setAppearanceMode(true)}
                     isDarkMode={isDarkMode}
                   />
+                </div>
+              </SettingsCard>
+
+              <SettingsCard className={cardClass}>
+                <SectionTitle
+                  title="Wallpaper"
+                  description="Choose a desktop picture. Each wallpaper has a light and a dark version."
+                  secondaryText={secondaryText}
+                />
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {WALLPAPERS.map((wallpaper) => {
+                    const isActive = wallpaper.id === wallpaperId;
+
+                    return (
+                      <button
+                        key={wallpaper.id}
+                        type="button"
+                        aria-pressed={isActive}
+                        aria-label={`Use ${wallpaper.name} wallpaper`}
+                        onClick={() => onWallpaperChange?.(wallpaper.id)}
+                        className={`group rounded-2xl border p-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                          isActive
+                            ? "border-blue-500 bg-blue-500/10"
+                            : `${borderClass} ${
+                                isDarkMode
+                                  ? "bg-white/5 hover:bg-white/10"
+                                  : "bg-black/5 hover:bg-black/10"
+                              }`
+                        }`}
+                      >
+                        <span className="relative block aspect-video overflow-hidden rounded-xl bg-zinc-800">
+                          <img
+                            src={
+                              isDarkMode
+                                ? wallpaper.thumbNight
+                                : wallpaper.thumbDay
+                            }
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            draggable={false}
+                            className="h-full w-full object-cover"
+                          />
+
+                          {isActive && (
+                            <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
+                              <CheckCircle2 className="h-4 w-4" />
+                            </span>
+                          )}
+                        </span>
+
+                        <span className="mt-2 flex items-center justify-between gap-2 px-1">
+                          <span className="truncate text-xs font-medium">
+                            {wallpaper.name}
+                          </span>
+
+                          {wallpaper.id === DEFAULT_WALLPAPER_ID && (
+                            <span className={`shrink-0 text-[10px] ${secondaryText}`}>
+                              Default
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </SettingsCard>
 

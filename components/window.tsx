@@ -26,6 +26,8 @@ type AppComponentProps = {
   onToggleDarkMode?: () => void;
   brightness?: number;
   onBrightnessChange?: (value: number) => void;
+  wallpaperId?: string;
+  onWallpaperChange?: (id: string) => void;
 };
 
 const componentMap: Record<string, React.ComponentType<AppComponentProps>> = {
@@ -55,6 +57,8 @@ interface WindowProps {
   onToggleDarkMode: () => void;
   brightness: number;
   onBrightnessChange: (value: number) => void;
+  wallpaperId: string;
+  onWallpaperChange: (id: string) => void;
 }
 
 const MIN_WIDTH = 300;
@@ -64,6 +68,18 @@ const BOTTOM_SAFE_AREA = 12;
 const WINDOW_ANIMATION_MS = 180;
 
 type AnimationState = "opening" | "idle" | "minimizing" | "closing";
+
+type Frame = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+type Interaction = {
+  frame: Frame;
+  frameRequestId: number | null;
+};
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -79,30 +95,22 @@ export default function Window({
   onToggleDarkMode,
   brightness,
   onBrightnessChange,
+  wallpaperId,
+  onWallpaperChange,
 }: WindowProps) {
   const [position, setPosition] = useState(appWindow.position);
   const [size, setSize] = useState(appWindow.size);
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [isMaximized, setIsMaximized] = useState(false);
   const [preMaximizeState, setPreMaximizeState] = useState({
     position: appWindow.position,
     size: appWindow.size,
   });
-  const [isResizing, setIsResizing] = useState(false);
-  const [resizeDirection, setResizeDirection] = useState<string | null>(null);
-  const [resizeStartMouse, setResizeStartMouse] = useState({ x: 0, y: 0 });
-  const [resizeStartFrame, setResizeStartFrame] = useState({
-    x: appWindow.position.x,
-    y: appWindow.position.y,
-    width: appWindow.size.width,
-    height: appWindow.size.height,
-  });
   const [animationState, setAnimationState] =
     useState<AnimationState>("opening");
 
-  const windowRef = useRef<HTMLDivElement>(null);
+  const windowElRef = useRef<HTMLDivElement>(null);
   const animationTimeoutRef = useRef<number | null>(null);
+  const interactionRef = useRef<Interaction | null>(null);
 
   const AppComponent = componentMap[appWindow.component];
   const isAnimating =
@@ -125,43 +133,122 @@ export default function Window({
   }, []);
 
   useEffect(() => {
-    const handleMouseMove = (event: MouseEvent) => {
-      const viewportWidth = globalThis.window.innerWidth;
-      const viewportHeight = globalThis.window.innerHeight - BOTTOM_SAFE_AREA;
+    return () => {
+      const interaction = interactionRef.current;
 
-      if (isDragging) {
-        const maxX = viewportWidth - size.width;
-        const maxY = viewportHeight - size.height;
-
-        setPosition({
-          x: clamp(event.clientX - dragOffset.x, 0, Math.max(0, maxX)),
-          y: clamp(
-            event.clientY - dragOffset.y,
-            MENUBAR_HEIGHT,
-            Math.max(MENUBAR_HEIGHT, maxY),
-          ),
-        });
-
-        return;
+      if (interaction?.frameRequestId != null) {
+        window.cancelAnimationFrame(interaction.frameRequestId);
       }
 
-      if (isResizing && resizeDirection) {
-        event.preventDefault();
+      document.body.classList.remove("is-window-interacting");
+    };
+  }, []);
 
-        const dx = event.clientX - resizeStartMouse.x;
-        const dy = event.clientY - resizeStartMouse.y;
+  const applyFrameToDom = () => {
+    const interaction = interactionRef.current;
+    const element = windowElRef.current;
 
-        const startLeft = resizeStartFrame.x;
-        const startTop = resizeStartFrame.y;
-        const startRight = resizeStartFrame.x + resizeStartFrame.width;
-        const startBottom = resizeStartFrame.y + resizeStartFrame.height;
+    if (!interaction || !element) return;
+
+    interaction.frameRequestId = null;
+
+    const { frame } = interaction;
+
+    element.style.transform = `translate3d(${frame.x}px, ${frame.y}px, 0)`;
+    element.style.width = `${frame.width}px`;
+    element.style.height = `${frame.height}px`;
+  };
+
+  const scheduleFrame = () => {
+    const interaction = interactionRef.current;
+
+    if (!interaction || interaction.frameRequestId !== null) return;
+
+    interaction.frameRequestId =
+      window.requestAnimationFrame(applyFrameToDom);
+  };
+
+  const beginInteraction = (
+    event: React.PointerEvent,
+    mode: "drag" | "resize",
+    direction: string | null,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const pointerId = event.pointerId;
+    const startPointer = { x: event.clientX, y: event.clientY };
+    const startFrame: Frame = {
+      x: position.x,
+      y: position.y,
+      width: size.width,
+      height: size.height,
+    };
+    const dragOffset = {
+      x: event.clientX - position.x,
+      y: event.clientY - position.y,
+    };
+
+    interactionRef.current = {
+      frame: { ...startFrame },
+      frameRequestId: null,
+    };
+
+    const element = windowElRef.current;
+
+    if (element) {
+      element.style.willChange = "transform";
+    }
+
+    document.body.classList.add("is-window-interacting");
+
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(pointerId);
+    } catch {
+      // Pointer capture can fail if the pointer is already released.
+    }
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+
+      const interaction = interactionRef.current;
+
+      if (!interaction) return;
+
+      const frame = interaction.frame;
+      const viewportWidth = globalThis.window.innerWidth;
+      const viewportHeight =
+        globalThis.window.innerHeight - BOTTOM_SAFE_AREA;
+
+      if (mode === "drag") {
+        const maxX = viewportWidth - frame.width;
+        const maxY = viewportHeight - frame.height;
+
+        frame.x = clamp(
+          moveEvent.clientX - dragOffset.x,
+          0,
+          Math.max(0, maxX),
+        );
+        frame.y = clamp(
+          moveEvent.clientY - dragOffset.y,
+          MENUBAR_HEIGHT,
+          Math.max(MENUBAR_HEIGHT, maxY),
+        );
+      } else if (direction) {
+        const dx = moveEvent.clientX - startPointer.x;
+        const dy = moveEvent.clientY - startPointer.y;
+
+        const startLeft = startFrame.x;
+        const startTop = startFrame.y;
+        const startRight = startFrame.x + startFrame.width;
+        const startBottom = startFrame.y + startFrame.height;
 
         let nextLeft = startLeft;
         let nextTop = startTop;
         let nextRight = startRight;
         let nextBottom = startBottom;
 
-        if (resizeDirection.includes("e")) {
+        if (direction.includes("e")) {
           nextRight = clamp(
             startRight + dx,
             startLeft + MIN_WIDTH,
@@ -169,7 +256,7 @@ export default function Window({
           );
         }
 
-        if (resizeDirection.includes("s")) {
+        if (direction.includes("s")) {
           nextBottom = clamp(
             startBottom + dy,
             startTop + MIN_HEIGHT,
@@ -177,11 +264,11 @@ export default function Window({
           );
         }
 
-        if (resizeDirection.includes("w")) {
+        if (direction.includes("w")) {
           nextLeft = clamp(startLeft + dx, 0, startRight - MIN_WIDTH);
         }
 
-        if (resizeDirection.includes("n")) {
+        if (direction.includes("n")) {
           nextTop = clamp(
             startTop + dy,
             MENUBAR_HEIGHT,
@@ -189,82 +276,72 @@ export default function Window({
           );
         }
 
-        setPosition({
-          x: nextLeft,
-          y: nextTop,
-        });
-
-        setSize({
-          width: nextRight - nextLeft,
-          height: nextBottom - nextTop,
-        });
+        frame.x = nextLeft;
+        frame.y = nextTop;
+        frame.width = nextRight - nextLeft;
+        frame.height = nextBottom - nextTop;
       }
+
+      scheduleFrame();
     };
 
-    const handleMouseUp = () => {
-      setIsDragging(false);
-      setIsResizing(false);
-      setResizeDirection(null);
+    const finish = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return;
+
+      const interaction = interactionRef.current;
+
+      if (!interaction) return;
+
+      if (interaction.frameRequestId !== null) {
+        window.cancelAnimationFrame(interaction.frameRequestId);
+      }
+
+      applyFrameToDom();
+
+      const finalFrame = interaction.frame;
+
+      globalThis.window.removeEventListener("pointermove", handlePointerMove);
+      globalThis.window.removeEventListener("pointerup", finish);
+      globalThis.window.removeEventListener("pointercancel", finish);
+
+      document.body.classList.remove("is-window-interacting");
+
+      interactionRef.current = null;
+
+      if (element) {
+        element.style.willChange = "";
+      }
+
+      setPosition({ x: finalFrame.x, y: finalFrame.y });
+      setSize({ width: finalFrame.width, height: finalFrame.height });
     };
 
-    if (isDragging || isResizing) {
-      document.addEventListener("mousemove", handleMouseMove);
-      document.addEventListener("mouseup", handleMouseUp);
-    }
+    globalThis.window.addEventListener("pointermove", handlePointerMove);
+    globalThis.window.addEventListener("pointerup", finish);
+    globalThis.window.addEventListener("pointercancel", finish);
+  };
 
-    return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [
-    isDragging,
-    dragOffset,
-    size,
-    isResizing,
-    resizeDirection,
-    resizeStartMouse,
-    resizeStartFrame,
-  ]);
-
-  const handleTitleBarMouseDown = (event: React.MouseEvent) => {
+  const handleTitleBarPointerDown = (event: React.PointerEvent) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     if (isMaximized || isAnimating) return;
 
     if ((event.target as HTMLElement).closest(".window-controls")) {
       return;
     }
 
-    setIsDragging(true);
-    setDragOffset({
-      x: event.clientX - position.x,
-      y: event.clientY - position.y,
-    });
-
     onFocus();
+    beginInteraction(event, "drag", null);
   };
 
-  const handleResizeMouseDown = (
-    event: React.MouseEvent,
+  const handleResizePointerDown = (
+    event: React.PointerEvent,
     direction: string,
   ) => {
-    event.preventDefault();
-    event.stopPropagation();
-
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     if (isMaximized || isAnimating) return;
 
-    setIsResizing(true);
-    setResizeDirection(direction);
-    setResizeStartMouse({
-      x: event.clientX,
-      y: event.clientY,
-    });
-    setResizeStartFrame({
-      x: position.x,
-      y: position.y,
-      width: size.width,
-      height: size.height,
-    });
-
     onFocus();
+    beginInteraction(event, "resize", direction);
   };
 
   const handleClose = () => {
@@ -308,6 +385,14 @@ export default function Window({
     setIsMaximized((currentValue) => !currentValue);
   };
 
+  const liveFrame = interactionRef.current?.frame;
+  const renderedFrame: Frame = liveFrame ?? {
+    x: position.x,
+    y: position.y,
+    width: size.width,
+    height: size.height,
+  };
+
   const titleBarClass = isDarkMode
     ? isActive
       ? "bg-gray-800"
@@ -330,109 +415,114 @@ export default function Window({
 
   return (
     <div
-      ref={windowRef}
-      className={`absolute rounded-lg overflow-hidden shadow-2xl transition-all duration-200 ease-out transform-gpu ${animationClass} ${
-        isActive ? "shadow-2xl z-10" : "shadow-lg z-0"
-      }`}
+      ref={windowElRef}
+      className={`absolute left-0 top-0 ${isActive ? "z-10" : "z-0"}`}
       style={{
-        left: `${position.x}px`,
-        top: `${position.y}px`,
-        width: `${size.width}px`,
-        height: `${size.height}px`,
-        transformOrigin: "bottom center",
+        transform: `translate3d(${renderedFrame.x}px, ${renderedFrame.y}px, 0)`,
+        width: `${renderedFrame.width}px`,
+        height: `${renderedFrame.height}px`,
       }}
-      onClick={onFocus}
+      onPointerDown={onFocus}
     >
       <div
-        className={`h-8 flex items-center px-3 ${titleBarClass}`}
-        onMouseDown={handleTitleBarMouseDown}
+        className={`relative flex h-full w-full flex-col overflow-hidden rounded-lg shadow-2xl transition-[opacity,transform] duration-200 ease-out ${animationClass} ${
+          isActive ? "shadow-2xl" : "shadow-lg"
+        }`}
+        style={{ transformOrigin: "bottom center" }}
       >
-        <div className="window-controls group flex items-center space-x-2 mr-4">
-          <TrafficLightButton
-            colorClass="bg-red-500 hover:bg-red-500"
-            icon={<X className="h-2.5 w-2.5 stroke-[3]" />}
-            iconClass="text-red-950"
-            onClick={handleClose}
-            label="Close window"
-          />
-
-          <TrafficLightButton
-            colorClass="bg-yellow-500 hover:bg-yellow-500"
-            icon={<Minus className="h-2.5 w-2.5 stroke-[3]" />}
-            iconClass="text-yellow-950"
-            onClick={handleMinimize}
-            label="Minimize window"
-          />
-
-          <TrafficLightButton
-            colorClass="bg-green-500 hover:bg-green-500"
-            icon={<MacMaximizeIcon />}
-            iconClass="text-green-950"
-            onClick={toggleMaximize}
-            label={isMaximized ? "Restore window" : "Maximize window"}
-          />
-        </div>
-
         <div
-          className={`flex-1 text-center text-sm font-medium truncate ${textClass}`}
+          className={`h-8 shrink-0 touch-none select-none flex items-center px-3 ${titleBarClass}`}
+          onPointerDown={handleTitleBarPointerDown}
         >
-          {appWindow.title}
+          <div className="window-controls group flex items-center space-x-2 mr-4">
+            <TrafficLightButton
+              colorClass="bg-red-500 hover:bg-red-500"
+              icon={<X className="h-2.5 w-2.5 stroke-[3]" />}
+              iconClass="text-red-950"
+              onClick={handleClose}
+              label="Close window"
+            />
+
+            <TrafficLightButton
+              colorClass="bg-yellow-500 hover:bg-yellow-500"
+              icon={<Minus className="h-2.5 w-2.5 stroke-[3]" />}
+              iconClass="text-yellow-950"
+              onClick={handleMinimize}
+              label="Minimize window"
+            />
+
+            <TrafficLightButton
+              colorClass="bg-green-500 hover:bg-green-500"
+              icon={<MacMaximizeIcon />}
+              iconClass="text-green-950"
+              onClick={toggleMaximize}
+              label={isMaximized ? "Restore window" : "Maximize window"}
+            />
+          </div>
+
+          <div
+            className={`flex-1 text-center text-sm font-medium truncate ${textClass}`}
+          >
+            {appWindow.title}
+          </div>
+
+          <div className="w-16" />
         </div>
 
-        <div className="w-16" />
-      </div>
+        <div className={`${contentBgClass} min-h-0 flex-1 overflow-auto`}>
+          {AppComponent ? (
+            <AppComponent
+              isDarkMode={isDarkMode}
+              onClose={handleClose}
+              onToggleDarkMode={onToggleDarkMode}
+              brightness={brightness}
+              onBrightnessChange={onBrightnessChange}
+              wallpaperId={wallpaperId}
+              onWallpaperChange={onWallpaperChange}
+            />
+          ) : (
+            <div className="p-4">Content not available</div>
+          )}
+        </div>
 
-      <div className={`${contentBgClass} h-[calc(100%-2rem)] overflow-auto`}>
-        {AppComponent ? (
-          <AppComponent
-            isDarkMode={isDarkMode}
-            onClose={handleClose}
-            onToggleDarkMode={onToggleDarkMode}
-            brightness={brightness}
-            onBrightnessChange={onBrightnessChange}
-          />
-        ) : (
-          <div className="p-4">Content not available</div>
+        {!isMaximized && (
+          <>
+            <div
+              className="absolute top-0 left-0 w-4 h-4 cursor-nw-resize z-20 touch-none"
+              onPointerDown={(event) => handleResizePointerDown(event, "nw")}
+            />
+            <div
+              className="absolute top-0 right-0 w-4 h-4 cursor-ne-resize z-20 touch-none"
+              onPointerDown={(event) => handleResizePointerDown(event, "ne")}
+            />
+            <div
+              className="absolute bottom-0 left-0 w-4 h-4 cursor-sw-resize z-20 touch-none"
+              onPointerDown={(event) => handleResizePointerDown(event, "sw")}
+            />
+            <div
+              className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-20 touch-none"
+              onPointerDown={(event) => handleResizePointerDown(event, "se")}
+            />
+
+            <div
+              className="absolute top-0 left-4 right-4 h-2 cursor-n-resize z-20 touch-none"
+              onPointerDown={(event) => handleResizePointerDown(event, "n")}
+            />
+            <div
+              className="absolute bottom-0 left-4 right-4 h-2 cursor-s-resize z-20 touch-none"
+              onPointerDown={(event) => handleResizePointerDown(event, "s")}
+            />
+            <div
+              className="absolute left-0 top-4 bottom-4 w-2 cursor-w-resize z-20 touch-none"
+              onPointerDown={(event) => handleResizePointerDown(event, "w")}
+            />
+            <div
+              className="absolute right-0 top-4 bottom-4 w-2 cursor-e-resize z-20 touch-none"
+              onPointerDown={(event) => handleResizePointerDown(event, "e")}
+            />
+          </>
         )}
       </div>
-
-      {!isMaximized && (
-        <>
-          <div
-            className="absolute top-0 left-0 w-4 h-4 cursor-nw-resize z-20"
-            onMouseDown={(event) => handleResizeMouseDown(event, "nw")}
-          />
-          <div
-            className="absolute top-0 right-0 w-4 h-4 cursor-ne-resize z-20"
-            onMouseDown={(event) => handleResizeMouseDown(event, "ne")}
-          />
-          <div
-            className="absolute bottom-0 left-0 w-4 h-4 cursor-sw-resize z-20"
-            onMouseDown={(event) => handleResizeMouseDown(event, "sw")}
-          />
-          <div
-            className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-20"
-            onMouseDown={(event) => handleResizeMouseDown(event, "se")}
-          />
-
-          <div
-            className="absolute top-0 left-4 right-4 h-2 cursor-n-resize z-20"
-            onMouseDown={(event) => handleResizeMouseDown(event, "n")}
-          />
-          <div
-            className="absolute bottom-0 left-4 right-4 h-2 cursor-s-resize z-20"
-            onMouseDown={(event) => handleResizeMouseDown(event, "s")}
-          />
-          <div
-            className="absolute left-0 top-4 bottom-4 w-2 cursor-w-resize z-20"
-            onMouseDown={(event) => handleResizeMouseDown(event, "w")}
-          />
-          <div
-            className="absolute right-0 top-4 bottom-4 w-2 cursor-e-resize z-20"
-            onMouseDown={(event) => handleResizeMouseDown(event, "e")}
-          />
-        </>
-      )}
     </div>
   );
 }

@@ -7,17 +7,20 @@ import { User, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import Image from "next/image";
+import { getWallpaper } from "@/lib/wallpapers";
 
 interface LoginScreenProps {
   onLogin: () => void;
   isDarkMode: boolean;
   onToggleDarkMode: () => void;
+  wallpaperId: string;
 }
 
 export default function LoginScreen({
   onLogin,
   isDarkMode,
   onToggleDarkMode,
+  wallpaperId,
 }: LoginScreenProps) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(false);
@@ -55,12 +58,13 @@ export default function LoginScreen({
   });
 
   // Choose wallpaper based on dark/light mode
-  const wallpaper = isDarkMode ? "/wallpaper-night.jpg" : "/wallpaper-day.jpg";
+  const wallpaper = getWallpaper(wallpaperId);
+  const wallpaperUrl = isDarkMode ? wallpaper.night : wallpaper.day;
 
   return (
     <div
       className="h-screen w-screen bg-cover bg-center flex flex-col items-center justify-center"
-      style={{ backgroundImage: `url('${wallpaper}')` }}
+      style={{ backgroundImage: `url('${wallpaperUrl}')` }}
     >
       <div className="flex flex-col items-center mb-8">
         <div className="text-white text-5xl font-light mb-2">

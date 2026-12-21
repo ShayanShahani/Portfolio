@@ -21,6 +21,8 @@ interface DesktopProps {
   onToggleDarkMode: () => void;
   initialBrightness: number;
   onBrightnessChange: (value: number) => void;
+  wallpaperId: string;
+  onWallpaperChange: (id: string) => void;
 }
 
 export default function Desktop({
@@ -32,6 +34,8 @@ export default function Desktop({
   onToggleDarkMode,
   initialBrightness,
   onBrightnessChange,
+  wallpaperId,
+  onWallpaperChange,
 }: DesktopProps) {
   const [time, setTime] = useState(new Date());
   const [openWindows, setOpenWindows] = useState<AppWindow[]>([]);
@@ -223,7 +227,7 @@ export default function Desktop({
         }`}
         onClick={handleDesktopClick}
       >
-        <Wallpaper isDarkMode={isDarkMode} />
+        <Wallpaper isDarkMode={isDarkMode} wallpaperId={wallpaperId} />
 
         <Menubar
           time={time}
@@ -234,6 +238,12 @@ export default function Desktop({
           onSpotlightClick={toggleSpotlight}
           onControlCenterClick={toggleControlCenter}
           onOpenSettingsApp={openSettingsApp}
+          onCloseActiveWindow={() => {
+            if (activeWindowId !== null) closeWindow(activeWindowId);
+          }}
+          onMinimizeActiveWindow={() => {
+            if (activeWindowId !== null) minimizeWindow(activeWindowId);
+          }}
           isDarkMode={isDarkMode}
           activeWindow={activeWindow}
         />
@@ -251,6 +261,8 @@ export default function Desktop({
               onToggleDarkMode={toggleDarkMode}
               brightness={screenBrightness}
               onBrightnessChange={updateBrightness}
+              wallpaperId={wallpaperId}
+              onWallpaperChange={onWallpaperChange}
             />
           ))}
         </div>
@@ -287,11 +299,6 @@ export default function Desktop({
           isDarkMode={isDarkMode}
         />
       </div>
-
-      <div
-        className="absolute inset-0 bg-black pointer-events-none z-50 transition-opacity duration-300"
-        style={{ opacity: Math.max(0.1, 0.9 - screenBrightness / 100) }}
-      />
     </div>
   );
 }

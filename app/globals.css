@@ -56,3 +56,43 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(156, 163, 175, 0.7);
 }
+
+/* Mobile theme switch: circular reveal from the top right corner */
+.theme-reveal-layer {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.theme-reveal-layer *,
+.theme-reveal-layer *::before,
+.theme-reveal-layer *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.theme-reveal-circle {
+  -webkit-clip-path: circle(0% at 100% 0%);
+  clip-path: circle(0% at 100% 0%);
+  animation: theme-bubble-run 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes theme-bubble-run {
+  from {
+    -webkit-clip-path: circle(0% at 100% 0%);
+    clip-path: circle(0% at 100% 0%);
+  }
+  to {
+    -webkit-clip-path: circle(150% at 100% 0%);
+    clip-path: circle(150% at 100% 0%);
+  }
+}
+
+body.is-window-interacting {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.is-window-interacting * {
+  cursor: grabbing;
+}

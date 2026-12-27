@@ -146,6 +146,19 @@ export default function MobilePortfolio({
 
     // New theme grows from the top right corner over the old layer.
     const revealLayer = createLayer(2147483646, newBackground);
+
+    // Use a pixel radius that covers the visible screen, not a percentage
+    // of the page height. Taller pages made the circle grow faster.
+    const revealRadius = Math.ceil(
+      Math.hypot(
+        rect.width,
+        Math.max(window.innerHeight, window.innerHeight - rect.top),
+      ) + 2,
+    );
+    revealLayer.style.setProperty(
+      "--theme-reveal-radius",
+      `${revealRadius}px`,
+    );
     revealLayer.classList.add("theme-reveal-circle");
 
     let timeoutId = 0;

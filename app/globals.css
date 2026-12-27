@@ -72,19 +72,19 @@ body {
 }
 
 .theme-reveal-circle {
-  -webkit-clip-path: circle(0% at 100% 0%);
-  clip-path: circle(0% at 100% 0%);
+  -webkit-clip-path: circle(0px at 100% 0%);
+  clip-path: circle(0px at 100% 0%);
   animation: theme-bubble-run 1s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes theme-bubble-run {
   from {
-    -webkit-clip-path: circle(0% at 100% 0%);
-    clip-path: circle(0% at 100% 0%);
+    -webkit-clip-path: circle(0px at 100% 0%);
+    clip-path: circle(0px at 100% 0%);
   }
   to {
-    -webkit-clip-path: circle(150% at 100% 0%);
-    clip-path: circle(150% at 100% 0%);
+    -webkit-clip-path: circle(var(--theme-reveal-radius, 150vmax) at 100% 0%);
+    clip-path: circle(var(--theme-reveal-radius, 150vmax) at 100% 0%);
   }
 }
 

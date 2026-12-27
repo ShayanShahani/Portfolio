@@ -40,6 +40,7 @@ const spotlightApps = [
     icon: "/spotify.png",
     component: "Spotify",
   },
+  { id: "paint", title: "Paint", icon: "/paint.png", component: "Paint" },
   { id: "snake", title: "Snake", icon: "/snake.png", component: "Snake" },
   {
     id: "weather",

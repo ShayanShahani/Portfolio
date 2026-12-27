@@ -19,6 +19,7 @@ import Spotify from "@/components/apps/spotify";
 import Snake from "@/components/apps/snake";
 import Weather from "@/components/apps/weather";
 import Settings from "@/components/apps/settings";
+import Paint from "@/components/apps/paint";
 
 type AppComponentProps = {
   isDarkMode?: boolean;
@@ -45,6 +46,7 @@ const componentMap: Record<string, React.ComponentType<AppComponentProps>> = {
   Snake,
   Weather,
   Settings,
+  Paint,
 };
 
 interface WindowProps {

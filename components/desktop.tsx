@@ -10,6 +10,7 @@ import Window from "@/components/window";
 import Launchpad from "@/components/launchpad";
 import ControlCenter from "@/components/control-center";
 import Spotlight from "@/components/spotlight";
+import { clearPaintSession } from "@/lib/paint-session";
 import type { AppWindow } from "@/types";
 
 interface DesktopProps {
@@ -65,6 +66,13 @@ export default function Desktop({
     setScreenBrightness(initialBrightness);
   }, [initialBrightness]);
 
+  useEffect(() => {
+    return () => {
+      // Logout, sleep, shutdown and restart close every window.
+      clearPaintSession();
+    };
+  }, []);
+
   const openApp = (app: AppWindow) => {
     const existingWindow = openWindows.find(
       (windowItem) => windowItem.id === app.id,
@@ -101,6 +109,11 @@ export default function Desktop({
   };
 
   const closeWindow = (id: string) => {
+    // Closing Paint clears the drawing. Minimizing keeps it.
+    if (id === "paint") {
+      clearPaintSession();
+    }
+
     setOpenWindows((currentWindows) => {
       const remainingWindows = currentWindows.filter(
         (windowItem) => windowItem.id !== id,

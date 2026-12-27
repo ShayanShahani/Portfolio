@@ -51,6 +51,12 @@ const dockApps = [
     icon: "/spotify.png",
     component: "Spotify",
   },
+  {
+    id: "settings",
+    title: "Settings",
+    icon: "/settings.png",
+    component: "Settings",
+  },
 ];
 
 interface DockProps {
